@@ -1,0 +1,10 @@
+[
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "buffer.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "buffer.o", "buffer.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "carg_parser.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "carg_parser.o", "carg_parser.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "global.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "global.o", "global.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "io.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "io.o", "io.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "main_loop.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "main_loop.o", "main_loop.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "main.c", "arguments": ["gcc", "-Wall","-W","-O2","-DPROGVERSION="1.21"", "-c", "-o", "main.o", "main.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "regex.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "regex.o", "regex.c"] },
+  { "directory": "/Users/milan.santosi/mysrc/ed-1.21", "file": "signal.c", "arguments": ["gcc", "-Wall","-W","-O2", "-c", "-o", "signal.o", "signal.c"] }
+]

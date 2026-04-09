@@ -25,3 +25,4 @@ tmp/
 
 # Forge project-local config (managed separately)
 # .forge/  -- intentionally tracked
+.omf/
