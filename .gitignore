@@ -1,0 +1,27 @@
+# Build artifacts
+*.o
+ed
+red
+config.status
+Makefile
+
+# Distribution archives
+*.tar
+*.tar.lz
+*.tar.gz
+
+# Test temporaries
+testsuite/tmp/
+tmp/
+
+# Generated docs (regenerable from source)
+# doc/ed.info and doc/ed.1 are shipped upstream, keep them
+
+# Editor/OS junk
+*~
+.DS_Store
+\#*\#
+.*.swp
+
+# Forge project-local config (managed separately)
+# .forge/  -- intentionally tracked
