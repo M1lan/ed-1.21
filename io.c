@@ -17,6 +17,7 @@
    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,6 +93,190 @@ static const char * get_file_extension( const char * const filename )
   }
 
 
+/* --- Simple fallback syntax highlighting (used when bat is unavailable) --- */
+
+/* ANSI color escape sequences */
+#define C_RESET   "\033[0m"
+#define C_COMMENT "\033[38;5;243m"      /* grey */
+#define C_STRING  "\033[38;5;114m"      /* green */
+#define C_NUMBER  "\033[38;5;141m"      /* purple */
+#define C_KEYWORD "\033[38;5;203m"      /* red/orange */
+#define C_PREPROC "\033[38;5;175m"      /* magenta/pink */
+#define C_TYPE    "\033[38;5;81m"       /* cyan */
+
+/* language families for keyword selection */
+enum Lang_family { LF_NONE = 0, LF_C, LF_SCRIPT, LF_SHELL };
+
+static enum Lang_family lang_family_from_ext( const char * ext )
+  {
+  /* C-family: c, h, cc, cpp, cxx, java, js, ts, cs, go, rs, swift, m */
+  if( strcmp( ext, "c" ) == 0 || strcmp( ext, "h" ) == 0 ||
+      strcmp( ext, "cc" ) == 0 || strcmp( ext, "cpp" ) == 0 ||
+      strcmp( ext, "cxx" ) == 0 || strcmp( ext, "java" ) == 0 ||
+      strcmp( ext, "js" ) == 0 || strcmp( ext, "ts" ) == 0 ||
+      strcmp( ext, "jsx" ) == 0 || strcmp( ext, "tsx" ) == 0 ||
+      strcmp( ext, "cs" ) == 0 || strcmp( ext, "go" ) == 0 ||
+      strcmp( ext, "rs" ) == 0 || strcmp( ext, "swift" ) == 0 ||
+      strcmp( ext, "m" ) == 0 || strcmp( ext, "mm" ) == 0 ||
+      strcmp( ext, "kt" ) == 0 || strcmp( ext, "scala" ) == 0 ||
+      strcmp( ext, "d" ) == 0 || strcmp( ext, "zig" ) == 0 )
+    return LF_C;
+  /* scripting: py, rb, pl, lua, r, jl, ex, exs, erl, hs, ml, el, lisp, clj */
+  if( strcmp( ext, "py" ) == 0 || strcmp( ext, "rb" ) == 0 ||
+      strcmp( ext, "pl" ) == 0 || strcmp( ext, "lua" ) == 0 ||
+      strcmp( ext, "r" ) == 0 || strcmp( ext, "jl" ) == 0 ||
+      strcmp( ext, "ex" ) == 0 || strcmp( ext, "exs" ) == 0 ||
+      strcmp( ext, "erl" ) == 0 || strcmp( ext, "hs" ) == 0 ||
+      strcmp( ext, "ml" ) == 0 || strcmp( ext, "el" ) == 0 ||
+      strcmp( ext, "lisp" ) == 0 || strcmp( ext, "clj" ) == 0 ||
+      strcmp( ext, "php" ) == 0 )
+    return LF_SCRIPT;
+  /* shell: sh, bash, zsh, fish, ksh, csh */
+  if( strcmp( ext, "sh" ) == 0 || strcmp( ext, "bash" ) == 0 ||
+      strcmp( ext, "zsh" ) == 0 || strcmp( ext, "fish" ) == 0 ||
+      strcmp( ext, "ksh" ) == 0 || strcmp( ext, "csh" ) == 0 )
+    return LF_SHELL;
+  return LF_NONE;
+  }
+
+/* C-family keywords */
+static const char * const c_keywords[] = {
+  "auto", "break", "case", "catch", "class", "const", "continue",
+  "default", "do", "else", "enum", "extern", "false", "final", "for",
+  "goto", "if", "inline", "namespace", "new", "nil", "null", "private",
+  "protected", "public", "return", "sizeof", "static", "struct",
+  "switch", "template", "this", "throw", "true", "try", "typedef",
+  "typeof", "union", "using", "virtual", "void", "volatile", "while",
+  0 };
+
+/* C-family type keywords */
+static const char * const c_types[] = {
+  "bool", "char", "double", "float", "int", "long", "short", "signed",
+  "size_t", "string", "unsigned",
+  0 };
+
+/* scripting keywords */
+static const char * const script_keywords[] = {
+  "and", "as", "assert", "break", "class", "continue", "def", "del",
+  "elif", "else", "end", "except", "false", "finally", "fn", "for",
+  "from", "if", "import", "in", "is", "lambda", "let", "match", "nil",
+  "none", "not", "or", "pass", "raise", "return", "self", "then",
+  "true", "try", "unless", "until", "when", "while", "with", "yield",
+  0 };
+
+/* shell keywords */
+static const char * const shell_keywords[] = {
+  "case", "do", "done", "elif", "else", "esac", "fi", "for",
+  "function", "if", "in", "local", "return", "select", "then",
+  "until", "while",
+  0 };
+
+/* check if word matches any keyword in a null-terminated list */
+static bool is_keyword( const char * word, int len, const char * const * list )
+  {
+  for( ; *list; ++list )
+    {
+    const char * kw = *list;
+    const int kwlen = strlen( kw );
+    if( kwlen == len && memcmp( word, kw, len ) == 0 ) return true;
+    }
+  return false;
+  }
+
+/* return true if character can appear in an identifier */
+static bool is_ident( unsigned char ch )
+  { return isalnum( ch ) || ch == '_'; }
+
+
+/* print a single line with basic syntax highlighting to stdout.
+   simple one-pass left-to-right scanner. */
+static void print_line_highlighted( const char * p, int len,
+                                    enum Lang_family lf )
+  {
+  const char * const end = p + len;
+  bool line_start = true;          /* for detecting preprocessor lines */
+
+  while( p < end )
+    {
+    const unsigned char ch = *p;
+
+    /* single-line comment: // (C-family) or # (shell/script) */
+    if( ( lf == LF_C && ch == '/' && p + 1 < end && p[1] == '/' ) ||
+        ( ( lf == LF_SHELL || lf == LF_SCRIPT ) && ch == '#' ) )
+      { fputs( C_COMMENT, stdout ); fwrite( p, 1, end - p, stdout );
+        fputs( C_RESET, stdout ); return; }
+
+    /* block comment start: only detect opening, print to end of line */
+    if( lf == LF_C && ch == '/' && p + 1 < end && p[1] == '*' )
+      { fputs( C_COMMENT, stdout ); fwrite( p, 1, end - p, stdout );
+        fputs( C_RESET, stdout ); return; }
+
+    /* preprocessor: # at start of line (after optional whitespace) for C */
+    if( lf == LF_C && ch == '#' && line_start )
+      { fputs( C_PREPROC, stdout ); fwrite( p, 1, end - p, stdout );
+        fputs( C_RESET, stdout ); return; }
+
+    /* strings: "..." or '...' with backslash escaping */
+    if( ch == '"' || ch == '\'' )
+      {
+      const char quote = ch;
+      const char * s = p + 1;
+      while( s < end && *s != quote )
+        { if( *s == '\\' && s + 1 < end ) ++s; ++s; }
+      if( s < end ) ++s;        /* include closing quote */
+      fputs( C_STRING, stdout ); fwrite( p, 1, s - p, stdout );
+      fputs( C_RESET, stdout );
+      p = s; line_start = false; continue;
+      }
+
+    /* numbers: digit optionally preceded by sign, includes hex 0x */
+    if( isdigit( ch ) ||
+        ( ( ch == '-' || ch == '+' ) && p + 1 < end && isdigit( (unsigned char)p[1] ) &&
+          ( p == end - len || !is_ident( (unsigned char)p[-1] ) ) ) )
+      {
+      const char * s = p;
+      if( ch == '-' || ch == '+' ) ++s;
+      if( *s == '0' && s + 1 < end && ( s[1] == 'x' || s[1] == 'X' ) )
+        { s += 2; while( s < end && isxdigit( (unsigned char)*s ) ) ++s; }
+      else
+        { while( s < end && ( isdigit( (unsigned char)*s ) || *s == '.' ) ) ++s; }
+      /* optional suffix like UL, f, etc */
+      while( s < end && isalpha( (unsigned char)*s ) ) ++s;
+      fputs( C_NUMBER, stdout ); fwrite( p, 1, s - p, stdout );
+      fputs( C_RESET, stdout );
+      p = s; line_start = false; continue;
+      }
+
+    /* identifiers and keywords */
+    if( isalpha( ch ) || ch == '_' )
+      {
+      const char * s = p;
+      while( s < end && is_ident( (unsigned char)*s ) ) ++s;
+      const int wlen = s - p;
+      const char * const * kws = 0;
+      const char * const * tys = 0;
+      if( lf == LF_C ) { kws = c_keywords; tys = c_types; }
+      else if( lf == LF_SCRIPT ) kws = script_keywords;
+      else if( lf == LF_SHELL ) kws = shell_keywords;
+
+      if( tys && is_keyword( p, wlen, tys ) )
+        { fputs( C_TYPE, stdout ); fwrite( p, 1, wlen, stdout );
+          fputs( C_RESET, stdout ); }
+      else if( kws && is_keyword( p, wlen, kws ) )
+        { fputs( C_KEYWORD, stdout ); fwrite( p, 1, wlen, stdout );
+          fputs( C_RESET, stdout ); }
+      else
+        fwrite( p, 1, wlen, stdout );
+      p = s; line_start = false; continue;
+      }
+
+    if( !isspace( ch ) ) line_start = false;
+    putchar( ch );
+    ++p;
+    }
+  }
+
+
 /* print a range of lines to stdout */
 bool print_lines( int from, const int to, const int pflags )
   {
@@ -99,34 +284,6 @@ bool print_lines( int from, const int to, const int pflags )
   line_t * bp = search_line_node( from );
 
   if( !from ) { invalid_address(); return false; }
-
-  /* use bat for syntax-highlighted output when only pf_p is set */
-  if( pflags == pf_p && !scripted() )
-    {
-    const char * const ext = get_file_extension( get_def_filename() );
-    if( ext )
-      {
-      char cmd[256];
-      snprintf( cmd, sizeof cmd, "bat -pp --color=always --language=%s", ext );
-      FILE * const bat_fp = popen( cmd, "w" );
-      if( bat_fp )
-        {
-        while( bp != ep )
-          {
-          const char * const s = get_sbuf_line( bp );
-          if( !s ) { pclose( bat_fp ); return false; }
-          set_current_addr( from++ );
-          fwrite( s, 1, bp->len, bat_fp );
-          fputc( '\n', bat_fp );
-          bp = bp->q_forw;
-          }
-        pclose( bat_fp );
-        return true;
-        }
-      /* if popen failed, fall through to normal print */
-      }
-    }
-
   while( bp != ep )
     {
     const char * const s = get_sbuf_line( bp );
@@ -135,6 +292,65 @@ bool print_lines( int from, const int to, const int pflags )
     print_line( s, bp->len, pflags );
     bp = bp->q_forw;
     }
+  return true;
+  }
+
+
+/* check if bat is available (cached after first call) */
+static bool bat_available( void )
+  {
+  static int cached = -1;      /* -1 = unknown, 0 = no, 1 = yes */
+  if( cached < 0 )
+    cached = ( system( "command -v bat >/dev/null 2>&1" ) == 0 ) ? 1 : 0;
+  return cached == 1;
+  }
+
+
+/* print a range of lines to stdout with syntax highlighting via bat */
+bool print_lines_bat( int from, const int to )
+  {
+  line_t * const ep = search_line_node( inc_addr( to ) );
+  line_t * bp = search_line_node( from );
+
+  if( !from ) { invalid_address(); return false; }
+
+  const char * const ext = get_file_extension( get_def_filename() );
+  if( ext && bat_available() )
+    {
+    char cmd[256];
+    snprintf( cmd, sizeof cmd, "bat -pp --color=always --language=%s", ext );
+    FILE * const bat_fp = popen( cmd, "w" );
+    if( bat_fp )
+      {
+      while( bp != ep )
+        {
+        const char * const s = get_sbuf_line( bp );
+        if( !s ) { pclose( bat_fp ); return false; }
+        set_current_addr( from++ );
+        fwrite( s, 1, bp->len, bat_fp );
+        fputc( '\n', bat_fp );
+        bp = bp->q_forw;
+        }
+      pclose( bat_fp );
+      return true;
+      }
+    }
+
+  /* fallback: no extension or bat unavailable, use built-in highlighter */
+  {
+  const enum Lang_family lf = ext ? lang_family_from_ext( ext ) : LF_NONE;
+  while( bp != ep )
+    {
+    const char * const s = get_sbuf_line( bp );
+    if( !s ) return false;
+    set_current_addr( from++ );
+    if( lf != LF_NONE )
+      { print_line_highlighted( s, bp->len, lf ); putchar( '\n' ); }
+    else
+      print_line( s, bp->len, pf_p );
+    bp = bp->q_forw;
+    }
+  }
   return true;
   }
 
