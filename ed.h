@@ -102,7 +102,6 @@ bool get_extended_line( const char ** const ibufpp, int * const lenp,
 const char * get_stdin_line( int * const sizep );
 int linenum( void );
 bool print_lines( int from, const int to, const int pflags );
-bool print_lines_bat( int from, const int to );
 int read_file( const char * const filename, const int addr,
                bool * const read_onlyp );
 int write_file( const char * const filename, const char * const mode,

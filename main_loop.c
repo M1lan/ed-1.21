@@ -506,12 +506,6 @@ static int exec_command( const char ** const ibufpp, const bool isglobal )
               if( !append_lines( ibufpp, second_addr, false, isglobal ) )
                 return ERR;
               break;
-    case 'b': if( !check_addr_range2( addr_cnt ) ||
-                  !get_command_suffix( ibufpp, &pflags ) ||
-                  !print_lines_bat( first_addr, second_addr ) )
-                return ERR;
-              pflags = 0;
-              break;
     case 'c': if( !check_addr_range2( addr_cnt ) ||
                   !get_command_suffix( ibufpp, &pflags ) ) return ERR;
               if( !isglobal ) clear_undo_stack();
