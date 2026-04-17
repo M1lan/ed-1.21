@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "ed.h"
+#include "highlight.h"
 
 
 static const line_t * unterminated_line = 0;	/* last line has no '\n' */
@@ -41,14 +42,31 @@ static bool unterminated_last_line( void )
              unterminated_line == search_line_node( last_addr() ) ); }
 
 
-/* print text to stdout */
-static void print_line( const char * p, int len, const int pflags )
+/* print text to stdout.  When lang is non-plain, the line is passed
+   through the syntax highlighter; for list mode ('l') the per-char
+   escape rendering is suppressed in favour of the highlighter, which
+   is the correct trade for the common case of viewing source code on
+   a terminal.  When highlighting is off (scripted mode, piped output)
+   or no family was detected, the original byte-exact escape/wrap
+   logic is preserved. */
+static void print_line( const char * p, int len, const int pflags,
+                        const enum Highlight_lang lang )
   {
   const char escapes[] = "\a\b\f\n\r\t\v";
   const char escchars[] = "abfnrtv";
+  const bool use_hl = ( lang != HL_PLAIN ) && highlight_enabled();
   int col = 0;
 
   if( pflags & pf_n ) { printf( "%d\t", current_addr() ); col = 8; }
+
+  if( use_hl )
+    {
+    highlight_line( stdout, p, len, lang );
+    if( !traditional() && ( pflags & pf_l ) ) putchar( '$' );
+    putchar( '\n' );
+    return;
+    }
+
   while( --len >= 0 )
     {
     const unsigned char ch = *p++;
@@ -61,9 +79,9 @@ static void print_line( const char * p, int len, const int pflags )
           putchar( ch ); }
       else
         {
-        char * const p = strchr( escapes, ch );
+        char * const esc_p = strchr( escapes, ch );
         ++col; putchar('\\');
-        if( ch && p ) putchar( escchars[p-escapes] );
+        if( ch && esc_p ) putchar( escchars[esc_p-escapes] );
         else
           {
           col += 2;
@@ -79,9 +97,28 @@ static void print_line( const char * p, int len, const int pflags )
   }
 
 
+/* Classify the current buffer for the highlighter.  Detection uses the
+   current default filename and, when the buffer is non-empty, its
+   first line (for shebang and content-based heuristics).  Returns
+   HL_PLAIN when highlighting is disabled or when no family matches. */
+static enum Highlight_lang detect_buffer_lang( void )
+  {
+  if( !highlight_enabled() ) return HL_PLAIN;
+  const char * const fn = get_def_filename();
+  if( last_addr() >= 1 )
+    {
+    line_t * const lp = search_line_node( 1 );
+    const char * const s = get_sbuf_line( lp );
+    if( s ) return highlight_detect( fn, s, lp->len );
+    }
+  return highlight_detect( fn, 0, 0 );
+  }
+
+
 /* print a range of lines to stdout */
 bool print_lines( int from, const int to, const int pflags )
   {
+  const enum Highlight_lang lang = detect_buffer_lang();
   line_t * const ep = search_line_node( inc_addr( to ) );
   line_t * bp = search_line_node( from );
 
@@ -91,7 +128,7 @@ bool print_lines( int from, const int to, const int pflags )
     const char * const s = get_sbuf_line( bp );
     if( !s ) return false;
     set_current_addr( from++ );
-    print_line( s, bp->len, pflags );
+    print_line( s, bp->len, pflags, lang );
     bp = bp->q_forw;
     }
   return true;
