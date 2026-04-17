@@ -19,6 +19,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ed.h"
@@ -77,6 +78,20 @@ static void print_line( const char * p, int len, const int pflags )
   }
 
 
+/* extract file extension from filename, return pointer to ext (after the dot)
+   or null if no extension found */
+static const char * get_file_extension( const char * const filename )
+  {
+  if( !filename || !filename[0] ) return 0;
+  const char * const dot = strrchr( filename, '.' );
+  if( !dot || dot == filename ) return 0;
+  /* make sure the dot is after the last path separator */
+  const char * const slash = strrchr( filename, '/' );
+  if( slash && dot < slash ) return 0;
+  return dot + 1;
+  }
+
+
 /* print a range of lines to stdout */
 bool print_lines( int from, const int to, const int pflags )
   {
@@ -84,6 +99,34 @@ bool print_lines( int from, const int to, const int pflags )
   line_t * bp = search_line_node( from );
 
   if( !from ) { invalid_address(); return false; }
+
+  /* use bat for syntax-highlighted output when only pf_p is set */
+  if( pflags == pf_p && !scripted() )
+    {
+    const char * const ext = get_file_extension( get_def_filename() );
+    if( ext )
+      {
+      char cmd[256];
+      snprintf( cmd, sizeof cmd, "bat -pp --color=always --language=%s", ext );
+      FILE * const bat_fp = popen( cmd, "w" );
+      if( bat_fp )
+        {
+        while( bp != ep )
+          {
+          const char * const s = get_sbuf_line( bp );
+          if( !s ) { pclose( bat_fp ); return false; }
+          set_current_addr( from++ );
+          fwrite( s, 1, bp->len, bat_fp );
+          fputc( '\n', bat_fp );
+          bp = bp->q_forw;
+          }
+        pclose( bat_fp );
+        return true;
+        }
+      /* if popen failed, fall through to normal print */
+      }
+    }
+
   while( bp != ep )
     {
     const char * const s = get_sbuf_line( bp );

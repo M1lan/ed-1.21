@@ -124,6 +124,7 @@ bool traditional( void );
 /* defined in main_loop.c */
 const char * error_msg( void );
 int first_e_command( const char * const filename );
+const char * get_def_filename( void );
 void invalid_address( void );
 int main_loop( const bool initial_error, const bool loose );
 bool set_def_filename( const char * const s );

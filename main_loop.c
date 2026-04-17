@@ -83,6 +83,8 @@ bool set_prompt( const char * const s )
 
 void set_verbose( void ) { verbose = true; }
 
+const char * get_def_filename( void ) { return def_filename; }
+
 
 static const line_t * mark[26];			/* line markers */
 static int markno;				/* line marker count */
