@@ -32,6 +32,7 @@
    identical to the unhighlighted print.
 */
 
+#include <stdbool.h>
 #include <stdio.h>
 
 enum Highlight_lang
