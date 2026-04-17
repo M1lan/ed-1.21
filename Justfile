@@ -21,7 +21,7 @@ prefix   := env("PREFIX", home_directory() / "bin")
 srcdir   := justfile_directory()
 
 # Object files (same list as Makefile.in)
-objs := "buffer.o carg_parser.o global.o io.o main.o main_loop.o regex.o signal.o"
+objs := "buffer.o carg_parser.o global.o highlight.o io.o main.o main_loop.o regex.o signal.o"
 
 # ===========================================================================
 # Default / interactive
