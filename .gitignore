@@ -5,6 +5,9 @@ red
 config.status
 Makefile
 
+# LSP / clangd database (regenerate with `just compile-commands`)
+compile_commands.json
+
 # Distribution archives
 *.tar
 *.tar.lz
@@ -23,6 +26,6 @@ tmp/
 \#*\#
 .*.swp
 
-# Forge project-local config (managed separately)
-# .forge/  -- intentionally tracked
-.omf/
+
+# OH MY ...
+.om*/

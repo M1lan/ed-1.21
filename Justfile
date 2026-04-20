@@ -18,7 +18,6 @@ cflags   := env("CFLAGS", "-Wall -W -O2")
 cppflags := env("CPPFLAGS", "")
 ldflags  := env("LDFLAGS", "")
 prefix   := env("PREFIX", home_directory() / "bin")
-srcdir   := justfile_directory()
 
 # Object files (same list as Makefile.in)
 objs := "buffer.o carg_parser.o global.o highlight.o io.o main.o main_loop.o regex.o signal.o"
@@ -250,7 +249,7 @@ compile-commands: ensure-configured
       fi
       if [ "$first" = true ]; then first=false; else printf ',\n' >> compile_commands.json; fi
       printf '  { "directory": "%s", "file": "%s", "arguments": ["{{ cc }}", %s, "-c", "-o", "%s", "%s"] }' \
-        "{{ srcdir }}" "$src" "$(printf '%s\n' $flags | sed 's/.*/"&"/' | paste -sd, -)" "$obj" "$src" \
+        "." "$src" "$(printf '%s\n' $flags | sed 's/.*/"&"/' | paste -sd, -)" "$obj" "$src" \
         >> compile_commands.json
     done
     printf '\n]\n' >> compile_commands.json
